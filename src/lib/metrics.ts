@@ -138,5 +138,36 @@ export const mentorSearches: Counter<string> = getOrCreateCounter({
   registers: [register],
 })
 
+// Public MCP server (/api/mcp)
+export const mcpToolCalls: Counter<string> = getOrCreateCounter({
+  name: 'getmentor_mcp_tool_calls_total',
+  help: 'MCP tool calls by tool and outcome',
+  labelNames: ['tool', 'status'],
+  registers: [register],
+})
+
+export const mcpToolDuration: Histogram<string> = getOrCreateHistogram({
+  name: 'getmentor_mcp_tool_duration_seconds',
+  help: 'MCP tool call duration in seconds',
+  labelNames: ['tool'],
+  buckets: [0.005, 0.01, 0.05, 0.1, 0.3, 1, 3, 10],
+  registers: [register],
+})
+
+export const mcpResultsReturned: Histogram<string> = getOrCreateHistogram({
+  name: 'getmentor_mcp_results_returned',
+  help: 'Mentors returned per MCP tool call',
+  labelNames: ['tool'],
+  buckets: [0, 1, 3, 6, 10, 20],
+  registers: [register],
+})
+
+export const mcpRateLimited: Counter<string> = getOrCreateCounter({
+  name: 'getmentor_mcp_rate_limited_total',
+  help: 'MCP requests rejected by the per-client rate limit',
+  labelNames: [],
+  registers: [register],
+})
+
 // Export the register for Prometheus to scrape
 export default register

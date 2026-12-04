@@ -32,6 +32,11 @@ export default function Footer(): JSX.Element {
             Отказ от ответственности
           </Link>
         </p>
+        <p>
+          <Link href="/ai" className="link">
+            GetMentor в AI-ассистентах
+          </Link>
+        </p>
       </div>
     </footer>
   )

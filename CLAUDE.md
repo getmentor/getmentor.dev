@@ -147,6 +147,7 @@ All routes proxy to Go API:
 - `/api/upload-profile-picture` - Profile picture upload (requires auth headers)
 - `/api/healthcheck` - Health check endpoint
 - `/api/metrics` - Prometheus metrics (secured with bearer token)
+- `/api/mcp` - Public read-only MCP server (Streamable HTTP, no auth) for AI assistants; code in `src/lib/mcp/`, docs in `docs/mcp/`. Not a proxy route: it reads the mentor list via the Go API client and serves MCP itself
 - `/api/mentee/*` - Mentee dashboard: magic-link login (`auth/request-login`, `auth/verify`, `auth/logout`, `auth/session`), `requests` (GET) and `reviews` (POST). Separate `mentee_session` cookie realm
 
 ## Common Patterns

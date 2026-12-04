@@ -157,7 +157,13 @@ const nextConfig = {
   },
 
   async rewrites() {
-    const rewrites = []
+    const rewrites = [
+      // ChatGPT app domain verification for the public MCP server (/api/mcp)
+      {
+        source: '/.well-known/openai-apps-challenge',
+        destination: '/api/well-known/openai-apps-challenge',
+      },
+    ]
 
     // Proxy Faro telemetry to Grafana Cloud to bypass CORS
     // Browser sends to /faro-collect -> Next.js rewrites to Grafana Cloud
