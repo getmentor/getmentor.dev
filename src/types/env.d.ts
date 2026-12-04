@@ -27,6 +27,10 @@ declare namespace NodeJS {
 
     // Auth tokens
     METRICS_AUTH_TOKEN?: string
+
+    // Public MCP server (/api/mcp)
+    MCP_RATE_LIMIT_PER_MINUTE?: string
+    OPENAI_APPS_CHALLENGE_TOKEN?: string
     MENTORS_API_LIST_AUTH_TOKEN?: string
     REVALIDATE_SECRET_TOKEN?: string
 

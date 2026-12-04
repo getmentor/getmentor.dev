@@ -18,7 +18,7 @@ function sitemapItem(path: string): string {
 export const getServerSideProps: GetServerSideProps = async ({ res }) => {
   const allMentors = await getAllMentors({ onlyVisible: true })
 
-  const staticPages = [{ page: '' }, { page: 'bementor' }, { page: 'donate' }]
+  const staticPages = [{ page: '' }, { page: 'bementor' }, { page: 'donate' }, { page: 'ai' }]
 
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
         <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
