@@ -42,6 +42,38 @@ export function normalizeRoute(url: string): string {
 }
 
 /**
+ * Whether a response being written is a Server-Sent Events stream. Checks headers passed to
+ * writeHead (object or flat array form) and those already set on the response.
+ */
+function isEventStream(res: NextApiResponse, writeHeadArgs: unknown[]): boolean {
+  const isSse = (value: unknown): boolean =>
+    typeof value === 'string' && value.toLowerCase().startsWith('text/event-stream')
+
+  if (isSse(res.getHeader('content-type'))) return true
+
+  const headers = writeHeadArgs.find((a) => typeof a === 'object' && a !== null) as
+    | Record<string, unknown>
+    | unknown[]
+    | undefined
+  if (Array.isArray(headers)) {
+    // Flat [name, value, name, value, ...] or [[name, value], ...]
+    return headers.some((entry, i) =>
+      Array.isArray(entry)
+        ? String(entry[0]).toLowerCase() === 'content-type' && isSse(entry[1])
+        : typeof entry === 'string' &&
+          entry.toLowerCase() === 'content-type' &&
+          isSse(headers[i + 1])
+    )
+  }
+  if (headers) {
+    return Object.entries(headers).some(
+      ([name, value]) => name.toLowerCase() === 'content-type' && isSse(value)
+    )
+  }
+  return false
+}
+
+/**
  * Higher-order function that wraps API routes with observability instrumentation
  */
 export function withObservability(handler: NextApiHandler): NextApiHandler {
@@ -53,14 +85,15 @@ export function withObservability(handler: NextApiHandler): NextApiHandler {
     // Track active requests
     activeRequests.inc({ http_request_method: method, http_route: route })
 
-    // Patch res.end to capture status code and duration
-    const originalEnd = res.end.bind(res)
-
-    res.end = ((...args: Parameters<typeof originalEnd>) => {
-      const statusCode = res.statusCode
+    // Request metrics are recorded once. For streaming (SSE) responses the duration is
+    // taken when headers are sent, because the stream can stay open for minutes after the
+    // work is done (e.g. MCP clients holding a response open) and would otherwise show up
+    // as multi-minute latency.
+    let metricsRecorded = false
+    const recordMetrics = (statusCode: number): void => {
+      if (metricsRecorded) return
+      metricsRecorded = true
       const duration = (Date.now() - start) / 1000 // Convert to seconds
-
-      // Record metrics
       httpRequestDuration.observe(
         { http_request_method: method, http_route: route, http_response_status_code: statusCode },
         duration
@@ -70,6 +103,26 @@ export function withObservability(handler: NextApiHandler): NextApiHandler {
         http_route: route,
         http_response_status_code: statusCode,
       })
+    }
+
+    const originalWriteHead = res.writeHead.bind(res) as (...args: unknown[]) => NextApiResponse
+    res.writeHead = ((...args: unknown[]) => {
+      const result = originalWriteHead(...args)
+      if (isEventStream(res, args)) {
+        recordMetrics(res.statusCode)
+      }
+      return result
+    }) as NextApiResponse['writeHead']
+
+    // Patch res.end to capture status code and duration
+    const originalEnd = res.end.bind(res)
+
+    res.end = ((...args: Parameters<typeof originalEnd>) => {
+      const statusCode = res.statusCode
+      const duration = (Date.now() - start) / 1000 // Convert to seconds
+
+      // Record metrics (no-op if already recorded for a streaming response)
+      recordMetrics(statusCode)
       activeRequests.dec({ http_request_method: method, http_route: route })
 
       // Log the request
