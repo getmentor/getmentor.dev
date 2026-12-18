@@ -47,3 +47,6 @@ docker-compose.override.yml
 
 # IDEA
 .idea
+
+# oh-my-claudecode
+.omc
