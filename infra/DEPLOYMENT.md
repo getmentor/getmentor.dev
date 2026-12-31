@@ -192,9 +192,8 @@ rollback, but it differs in two ways:
 
 - **It doesn't upload `.env`.** The VM must already have one, so the first deploy to a new VM has to
   use `deploy.sh`.
-- **It sets only three frontend build arguments**: the API URL, `AZURE_STORAGE_DOMAIN` and
-  `RECAPTCHA_V2_SITE_KEY`. Frontend images built this way have no PostHog, Faro, CDN or Yandex
-  Storage settings. Use `deploy.sh` for the frontend unless you add them to the workflow.
+- **It sets fewer frontend build arguments.** There are no Faro settings and no source map upload to
+  Faro or PostHog. Use `deploy.sh` for the frontend if you need them.
 
 Add these secrets in the repository settings, and create an environment called `production`. You can
 require approval for deploys there.
@@ -207,6 +206,7 @@ require approval for deploys there.
 | `VM_SSH_KEY` | Contents of the SSH private key |
 | `DOMAIN` | Site domain |
 | `AZURE_STORAGE_DOMAIN`, `RECAPTCHA_V2_SITE_KEY` | Frontend build values |
+| `NEXT_PUBLIC_YANDEX_STORAGE_ENDPOINT`, `NEXT_PUBLIC_YANDEX_STORAGE_BUCKET`, `NEXT_PUBLIC_CDN_ENDPOINT`, `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` | Frontend build values, shared with `ci.yml` |
 
 Tests and linting run separately in [ci.yml](../.github/workflows/ci.yml), on pull requests and
 pushes to `main`.
