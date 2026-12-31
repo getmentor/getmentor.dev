@@ -24,6 +24,8 @@ services:
         NEXT_PUBLIC_ANALYTICS_PROVIDER: ${NEXT_PUBLIC_ANALYTICS_PROVIDER:-posthog}
         NEXT_PUBLIC_ANALYTICS_EVENT_VERSION: ${NEXT_PUBLIC_ANALYTICS_EVENT_VERSION:-v1}
     image: getmentor-frontend:dev
+    # `yarn dev` compiles on demand and is OOM-killed at the production limit
+    mem_limit: 3g
 
     # Mount entire source code for hot-reloading
     volumes:

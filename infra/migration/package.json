@@ -15,7 +15,7 @@
     "object-storage"
   ],
   "author": "",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "dependencies": {
     "@azure/storage-blob": "^12.24.0",
     "@aws-sdk/client-s3": "^3.675.0",

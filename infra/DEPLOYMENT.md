@@ -81,9 +81,9 @@ The infra files and `.env.production` are uploaded whichever services you choose
 1. Check the configuration and log in to the registry.
 2. Build the images, and push them. If a service is skipped, read its current tag from the VM.
 3. Upload the infra files.
-4. Copy the VM's `.env` to `.env.backup`, then upload the new one.
+4. Upload the new environment file to the VM as `.env.new`.
 5. Write the Alloy database secrets, if `POSTGRES_OBS_DSN` is set.
-6. On the VM: pull the images, build the backup image, stop the `backup` container so that it can't
+6. On the VM: copy `.env` to `.env.backup` and replace it with `.env.new`, pull the images, build the backup image, stop the `backup` container so that it can't
    block migrations, and run `docker-compose up -d`. Migrations run before the new backend starts.
 7. Check the health of both services, then the public URL.
 

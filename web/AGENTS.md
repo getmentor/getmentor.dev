@@ -72,7 +72,7 @@ src/
 - `METRICS_AUTH_TOKEN`: token for `/api/metrics`
 - `LOG_LEVEL`: debug/info/warn/error (default info)
 
-`NEXT_PUBLIC_*` values are inlined at build time. A new one also needs an `ARG`/`ENV` pair in `Dockerfile` and a build argument in `../infra/deploy.sh`.
+`NEXT_PUBLIC_*` values are inlined at build time. A new one also needs an `ARG`/`ENV` pair in `Dockerfile` and a build argument in `../infra/deploy.sh` (and in `../.github/workflows/deploy.yml` if you deploy the frontend from there).
 
 ## Architecture
 

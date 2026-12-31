@@ -46,8 +46,9 @@ jobs:
           fi
           echo "$files"
 
+          # git quotes paths with non-ASCII characters, hence the optional leading "
           for project in web api infra; do
-            if grep -qE "^($project/|\.github/workflows/)" <<< "$files"; then
+            if grep -qE "^\"?($project/|\.github/workflows/)" <<< "$files"; then
               echo "$project=true" >> "$GITHUB_OUTPUT"
             else
               echo "$project=false" >> "$GITHUB_OUTPUT"

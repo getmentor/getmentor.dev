@@ -127,10 +127,8 @@ echo ""
 
 # Step 7: Database migrations
 echo -e "${BLUE}📊 Step 7/8: Database migrations...${NC}"
-echo "Note: Migrations run automatically when backend starts"
-echo "Check backend logs if you need to verify migration status:"
-echo "  docker-compose logs backend | grep -i migration"
-echo -e "${GREEN}✅ Migrations will be applied on backend startup${NC}"
+echo "Migrations run in the migrate container before backend starts. To check them:"
+echo "  docker logs getmentor-migrate"
 echo ""
 
 # Step 8: Health checks and verification
@@ -206,7 +204,6 @@ echo ""
 echo "🌐 Access Services:"
 echo "  • Frontend:  http://localhost:3200"
 echo "  • Backend:   http://localhost:8181/api/healthcheck"
-echo "  • Alloy:     http://localhost:12345/metrics"
 echo ""
 echo "🗄️  Database Connection:"
 echo "  • Host:      localhost"

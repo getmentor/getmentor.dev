@@ -8,7 +8,7 @@ mkdir -p "$SECRETS_DIR"
 chmod 700 "$SECRETS_DIR"
 
 # Extract DSN from the uploaded .env and write it to the secrets file
-grep "^POSTGRES_OBS_DSN=" /opt/getmentor-infra/.env | cut -d'=' -f2- | tr -d '\n' \
+grep "^POSTGRES_OBS_DSN=" /opt/getmentor-infra/.env.new | cut -d'=' -f2- | tr -d '\n' \
     > "$SECRETS_DIR/postgres_secret_getmentor"
 chmod 600 "$SECRETS_DIR/postgres_secret_getmentor"
 

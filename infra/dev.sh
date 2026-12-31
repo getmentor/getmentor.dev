@@ -49,7 +49,6 @@ case $COMMAND in
         echo "Access your services:"
         echo "  🌐 Frontend:  http://localhost:3200"
         echo "  🔧 Backend:   http://localhost:8181/api/healthcheck"
-        echo "  📊 Alloy:     http://localhost:12345/metrics"
         echo ""
         echo "View logs:"
         echo "  docker-compose logs -f"
@@ -104,9 +103,6 @@ case $COMMAND in
         echo ""
         echo "PostgreSQL:"
         docker exec getmentor-postgres-dev pg_isready -U getmentor || echo "❌ Failed"
-        echo ""
-        echo "Alloy:"
-        curl -s http://localhost:12345/metrics | grep -i alloy_build_info || echo "❌ Failed"
         ;;
     db)
         echo "🗄️  Database Information:"

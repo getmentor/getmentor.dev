@@ -2,7 +2,8 @@
 # Runs on the VM (via vm_run in scripts/common.sh).
 # Usage: set-image-tags.sh FRONTEND_TAG BACKEND_TAG   ("-" keeps the current tag)
 #
-# Backs up .env to .env.backup and points it at the given image tags.
+# Writes .env.new: the current .env with the given image tags. rollout.sh swaps
+# it in.
 set -e
 
 NEW_FRONTEND_TAG="$1"
@@ -40,11 +41,9 @@ echo "  • Frontend: $CURRENT_FRONTEND_TAG → $NEW_FRONTEND_TAG"
 echo "  • Backend: $CURRENT_BACKEND_TAG → $NEW_BACKEND_TAG"
 
 umask 077
-cp .env .env.backup
-grep -vE '^(FRONTEND|BACKEND)_IMAGE_TAG=' .env.backup > .env.new
+grep -vE '^(FRONTEND|BACKEND)_IMAGE_TAG=' .env > .env.new
 {
     echo ""
     echo "FRONTEND_IMAGE_TAG=$NEW_FRONTEND_TAG"
     echo "BACKEND_IMAGE_TAG=$NEW_BACKEND_TAG"
 } >> .env.new
-mv .env.new .env
