@@ -95,8 +95,7 @@ func (s *ReviewService) CheckReview(ctx context.Context, requestID string) (*mod
 			"can_submit": false,
 		})
 		logger.Info("Review check: not eligible",
-			zap.String("request_id", requestID),
-			zap.String("mentor_name", result.MentorName))
+			zap.String("request_id", requestID))
 		return &models.ReviewCheckResponse{
 			CanSubmit:  false,
 			MentorName: result.MentorName,
@@ -111,8 +110,7 @@ func (s *ReviewService) CheckReview(ctx context.Context, requestID string) (*mod
 		"can_submit": true,
 	})
 	logger.Info("Review check: eligible",
-		zap.String("request_id", requestID),
-		zap.String("mentor_name", result.MentorName))
+		zap.String("request_id", requestID))
 
 	return &models.ReviewCheckResponse{
 		CanSubmit:  true,

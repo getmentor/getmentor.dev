@@ -81,8 +81,7 @@ func (h *MentorProfileHandler) UpdateProfile(c *gin.Context) {
 	}
 
 	logger.Info("Profile updated via session",
-		zap.String("mentor_id", session.MentorID),
-		zap.String("mentor_name", session.Name))
+		zap.String("mentor_id", session.MentorID))
 
 	c.JSON(http.StatusOK, models.SaveProfileResponse{Success: true})
 }
@@ -121,7 +120,6 @@ func (h *MentorProfileHandler) UploadPicture(c *gin.Context) {
 
 	logger.Info("Profile picture uploaded via session",
 		zap.String("mentor_id", session.MentorID),
-		zap.String("mentor_name", session.Name),
 		zap.String("image_url", imageURL))
 
 	c.JSON(http.StatusOK, models.UploadProfilePictureResponse{
@@ -164,8 +162,7 @@ func (h *MentorProfileHandler) DeleteProfile(c *gin.Context) {
 	middleware.ClearSessionCookie(c, h.cookieDomain, h.cookieSecure)
 
 	logger.Info("Profile deleted via session",
-		zap.String("mentor_id", session.MentorID),
-		zap.String("mentor_name", session.Name))
+		zap.String("mentor_id", session.MentorID))
 
 	c.JSON(http.StatusOK, models.MentorDeleteResponse{Success: true})
 }
