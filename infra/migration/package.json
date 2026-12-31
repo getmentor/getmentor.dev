@@ -1,0 +1,24 @@
+{
+  "name": "azure-to-yandex-migration",
+  "version": "1.0.0",
+  "description": "Migration script to transfer images from Azure Blob Storage to Yandex Cloud Object Storage",
+  "main": "azure-to-yandex-migration.js",
+  "scripts": {
+    "migrate": "node --env-file=.env azure-to-yandex-migration.js",
+    "migrate-airtable": "node --env-file=.env airtable-to-postgres-migration.js"
+  },
+  "keywords": [
+    "azure",
+    "yandex-cloud",
+    "migration",
+    "blob-storage",
+    "object-storage"
+  ],
+  "author": "",
+  "license": "AGPL-3.0-only",
+  "dependencies": {
+    "@azure/storage-blob": "^12.24.0",
+    "@aws-sdk/client-s3": "^3.675.0",
+    "pg": "^8.12.0"
+  }
+}

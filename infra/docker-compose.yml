@@ -1,0 +1,258 @@
+services:
+  # Traefik reverse proxy for SSL/TLS termination
+  traefik:
+    image: traefik:v2.10
+    container_name: traefik
+    restart: always
+    mem_limit: 256m
+    command:
+      - "--api.dashboard=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+      - "--certificatesresolvers.letsencrypt.acme.dnschallenge=true"
+      - "--certificatesresolvers.letsencrypt.acme.dnschallenge.provider=cloudflare"
+      - "--certificatesresolvers.letsencrypt.acme.email=${LETSENCRYPT_EMAIL}"
+      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+      # Uncomment for staging/testing Let's Encrypt certificates
+      # - "--certificatesresolvers.letsencrypt.acme.caserver=https://acme-staging-v02.api.letsencrypt.org/directory"
+    environment:
+      - CLOUDFLARE_DNS_API_TOKEN=${CLOUDFLARE_DNS_API_TOKEN}
+    ports:
+      - "80:80"
+      - "443:443"
+      # Uncomment to expose Traefik dashboard (secure it properly!)
+      # - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - traefik-certificates:/letsencrypt
+    networks:
+      - getmentor-network
+    labels:
+      # Redirect HTTP to HTTPS globally
+      - "traefik.http.routers.http-catchall.rule=hostregexp(`{host:.+}`)"
+      - "traefik.http.routers.http-catchall.entrypoints=web"
+      - "traefik.http.routers.http-catchall.middlewares=redirect-to-https"
+      - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
+
+  # cAdvisor for container resource monitoring
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    container_name: cadvisor
+    mem_limit: 256m
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    networks:
+      - getmentor-network
+
+
+  # Next.js Frontend
+  frontend:
+    image: cr.yandex/${YANDEX_REGISTRY_ID}/getmentor-frontend:${FRONTEND_IMAGE_TAG:-${IMAGE_TAG}}
+    container_name: getmentor-frontend
+    restart: always
+    mem_limit: 768m
+    environment:
+      - NODE_ENV=production
+      - APP_ENV=${APP_ENV:-production}
+      - NEXT_PUBLIC_APP_ENV=${NEXT_PUBLIC_APP_ENV:-production}
+      - NEXT_PUBLIC_ANALYTICS_PROVIDER=${NEXT_PUBLIC_ANALYTICS_PROVIDER:-posthog}
+      - NEXT_PUBLIC_ANALYTICS_EVENT_VERSION=${NEXT_PUBLIC_ANALYTICS_EVENT_VERSION:-v1}
+      - NEXT_PUBLIC_GO_API_URL=http://backend:8081
+      - PORT=3000
+      - SERVICE_INSTANCE_ID=${HOSTNAME}
+    env_file:
+      - .env
+    networks:
+      - getmentor-network
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - frontend-logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    labels:
+      - "traefik.enable=true"
+      # HTTP router (will redirect to HTTPS)
+      - "traefik.http.routers.frontend.rule=Host(`${DOMAIN}`) || Host(`ru.${DOMAIN}`) || Host(`www.${DOMAIN}`)"
+      - "traefik.http.routers.frontend.entrypoints=web"
+      # HTTPS router
+      - "traefik.http.routers.frontend-secure.rule=Host(`${DOMAIN}`) || Host(`ru.${DOMAIN}`) || Host(`www.${DOMAIN}`)"
+      - "traefik.http.routers.frontend-secure.entrypoints=websecure"
+      - "traefik.http.routers.frontend-secure.tls=true"
+      - "traefik.http.routers.frontend-secure.tls.certresolver=letsencrypt"
+      - "traefik.http.services.frontend.loadbalancer.server.port=3000"
+
+  # Database Migration Service (runs once before backend starts)
+  migrate:
+    image: cr.yandex/${YANDEX_REGISTRY_ID}/getmentor-backend:${BACKEND_IMAGE_TAG:-${IMAGE_TAG}}
+    container_name: getmentor-migrate
+    mem_limit: 256m
+    command: ["/app/migrate"]
+    environment:
+      - APP_ENV=${APP_ENV:-production}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - LOG_DIR=/app/logs
+      - DATABASE_URL=${DATABASE_URL}
+    env_file:
+      - .env
+    networks:
+      - getmentor-network
+    restart: "no"  # Run once and exit
+    volumes:
+      - backend-logs:/app/logs
+
+  # Go API Backend (internal only, no public access)
+  backend:
+    image: cr.yandex/${YANDEX_REGISTRY_ID}/getmentor-backend:${BACKEND_IMAGE_TAG:-${IMAGE_TAG}}
+    container_name: getmentor-backend
+    restart: always
+    mem_limit: 512m
+    environment:
+      - GIN_MODE=release
+      - PORT=8081
+      - APP_ENV=${APP_ENV:-production}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - LOG_DIR=/app/logs
+      - SERVICE_INSTANCE_ID=${HOSTNAME}
+      - DATABASE_URL=${DATABASE_URL}
+    env_file:
+      - .env
+    networks:
+      - getmentor-network
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - backend-logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/api/healthcheck"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # Scheduled database backups to S3-compatible storage (see backup/backup-loop.sh)
+  # Built locally on the VM from ./backup; deploy.sh runs `docker-compose build backup`.
+  backup:
+    build:
+      context: ./backup
+      args:
+        PG_VERSION: ${BACKUP_PG_VERSION:-17}
+    container_name: getmentor-backup
+    restart: unless-stopped
+    init: true
+    mem_limit: 256m
+    # Only the variables it needs; deliberately no env_file.
+    environment:
+      - BACKUP_DATABASE_URL=${BACKUP_DATABASE_URL:-${DATABASE_URL}}
+      - PGDATABASE=${BACKUP_DB_NAME:-getmentor}
+      - BACKUP_INTERVAL=${BACKUP_INTERVAL:-24h}
+      - BACKUP_RETRY_INTERVAL=${BACKUP_RETRY_INTERVAL:-15m}
+      - BACKUP_ON_START=${BACKUP_ON_START:-true}
+      - BACKUP_S3_ENDPOINT=${BACKUP_S3_ENDPOINT:-https://storage.yandexcloud.net}
+      - BACKUP_S3_REGION=${BACKUP_S3_REGION:-ru-central1}
+      - BACKUP_S3_BUCKET=${BACKUP_S3_BUCKET:-}
+      - BACKUP_S3_PREFIX=${BACKUP_S3_PREFIX:-postgres}
+      - AWS_ACCESS_KEY_ID=${BACKUP_S3_ACCESS_KEY_ID:-}
+      - AWS_SECRET_ACCESS_KEY=${BACKUP_S3_SECRET_ACCESS_KEY:-}
+      - BACKUP_AGE_RECIPIENTS=${BACKUP_AGE_RECIPIENTS:-}
+    volumes:
+      - backup-logs:/var/log/backup
+      # Last-success timestamps for the healthcheck, kept across recreation
+      - backup-state:/var/lib/backup-state
+    networks:
+      - getmentor-network
+    # The first backup runs at startup; don't let pg_dump's locks race migrations.
+    # Deploys also stop this service before `up -d` (depends_on can't pause a
+    # container that's already running).
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Grafana Alloy for observability
+  alloy:
+    image: grafana/alloy:v1.15.0
+    container_name: grafana-alloy
+    restart: always
+    mem_limit: 512m
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - alloy-data:/var/lib/alloy/data
+      # Mount log directories from frontend and backend for tailing
+      - frontend-logs:/var/log/frontend:ro
+      - backend-logs:/var/log/backend:ro
+      - backup-logs:/var/log/backup:ro
+      # Database observability secrets (created by deploy.sh, never committed)
+      # Contains: postgres_secret_getmentor (DSN) and CA.pem (Yandex Cloud CA cert)
+      - ./alloy-secrets:/var/lib/alloy/secrets:ro
+    environment:
+      - APP_ENV=${APP_ENV:-production}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - PORT=8081
+      - GCLOUD_HOSTED_METRICS_URL=${GCLOUD_HOSTED_METRICS_URL}
+      - GCLOUD_HOSTED_METRICS_ID=${GCLOUD_HOSTED_METRICS_ID}
+      - GCLOUD_HOSTED_LOGS_URL=${GCLOUD_HOSTED_LOGS_URL}
+      - GCLOUD_HOSTED_LOGS_ID=${GCLOUD_HOSTED_LOGS_ID}
+      - GCLOUD_HOSTED_TRACES_URL=${GCLOUD_HOSTED_TRACES_URL}
+      - GCLOUD_HOSTED_TRACES_ID=${GCLOUD_HOSTED_TRACES_ID}
+      - GCLOUD_HOSTED_PROFILES_URL=${GCLOUD_HOSTED_PROFILES_URL}
+      - GCLOUD_HOSTED_PROFILES_ID=${GCLOUD_HOSTED_PROFILES_ID}
+      - GCLOUD_RW_API_KEY=${GCLOUD_RW_API_KEY}
+      - O11Y_BE_APP_NAME=${O11Y_BE_APP_NAME}
+      - O11Y_BE_SERVICE_NAME=${O11Y_BE_SERVICE_NAME}
+      - O11Y_FE_APP_NAME=${O11Y_FE_APP_NAME}
+      - O11Y_FE_SERVICE_NAME=${O11Y_FE_SERVICE_NAME}
+      - O11Y_SERVICE_NAMESPACE=${O11Y_SERVICE_NAMESPACE}
+      - METRICS_AUTH_TOKEN=${METRICS_AUTH_TOKEN}
+      - YANDEX_FOLDER_ID=${YANDEX_FOLDER_ID}
+      - YANDEX_MONITORING_API_KEY=${YANDEX_MONITORING_API_KEY}
+      - YANDEX_MANAGED_PROMETHEUS_WORKSPACE_ID=${YANDEX_MANAGED_PROMETHEUS_WORKSPACE_ID}
+      - POSTGRES_OBS_DSN=${POSTGRES_OBS_DSN}
+    env_file:
+      - .env
+    networks:
+      - getmentor-network
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+
+networks:
+  getmentor-network:
+    driver: bridge
+    # Network is NOT internal - frontend needs internet access for external APIs
+    # Security is enforced by:
+    # 1. Only frontend exposed via Traefik
+    # 2. Backend and Alloy have no port mappings
+    # 3. Traefik configured with proper routing rules
+
+volumes:
+  traefik-certificates:
+    name: traefik-letsencrypt-certificates
+  frontend-logs:
+    name: getmentor-frontend-logs
+  backend-logs:
+    name: getmentor-backend-logs
+  backup-logs:
+    name: getmentor-backup-logs
+  backup-state:
+    name: getmentor-backup-state
+  alloy-data:
+    name: grafana-alloy-data

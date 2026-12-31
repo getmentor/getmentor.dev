@@ -1,0 +1,151 @@
+# Development overrides for docker-compose.yml
+# Usage: docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
+#
+# HOST PORTS: chosen so this stack can run alongside the openmentor.io dev
+# stack (which uses 3000 / 8081 / 8090 / 5433). Only the host side is
+# remapped — inside the compose network services still talk over the standard
+# ports (backend:8081, postgres:5432), so nothing else needs to change.
+# Override any of them via the infra .env if they clash on your machine.
+
+services:
+  # Disable Traefik in development - access services directly
+  traefik:
+    profiles:
+      - production-only
+
+  frontend:
+    # Build from local source instead of pulling from registry
+    build:
+      context: ../web
+      dockerfile: Dockerfile
+      target: deps  # Use deps stage for dependencies only
+      args:
+        NEXT_PUBLIC_APP_ENV: ${NEXT_PUBLIC_APP_ENV:-development}
+        NEXT_PUBLIC_ANALYTICS_PROVIDER: ${NEXT_PUBLIC_ANALYTICS_PROVIDER:-posthog}
+        NEXT_PUBLIC_ANALYTICS_EVENT_VERSION: ${NEXT_PUBLIC_ANALYTICS_EVENT_VERSION:-v1}
+    image: getmentor-frontend:dev
+    # `yarn dev` compiles on demand and is OOM-killed at the production limit
+    mem_limit: 3g
+
+    # Mount entire source code for hot-reloading
+    volumes:
+      - ../web:/app
+      # Prevent overwriting node_modules from container
+      - /app/node_modules
+      - /app/.next
+
+    # Working directory
+    working_dir: /app
+
+    # Override environment for development
+    environment:
+      - NODE_ENV=development
+      - NEXT_PUBLIC_APP_ENV=${NEXT_PUBLIC_APP_ENV:-development}
+      - NEXT_PUBLIC_ANALYTICS_PROVIDER=${NEXT_PUBLIC_ANALYTICS_PROVIDER:-posthog}
+      - NEXT_PUBLIC_ANALYTICS_EVENT_VERSION=${NEXT_PUBLIC_ANALYTICS_EVENT_VERSION:-v1}
+      - NEXT_PUBLIC_GO_API_URL=http://backend:8081
+      - NEXT_PUBLIC_AZURE_STORAGE_DOMAIN=${NEXT_PUBLIC_AZURE_STORAGE_DOMAIN}
+      - NEXT_PUBLIC_RECAPTCHA_V2_SITE_KEY=${NEXT_PUBLIC_RECAPTCHA_V2_SITE_KEY}
+      - GO_API_INTERNAL_TOKEN=${GO_API_INTERNAL_TOKEN}
+      - PORT=3000
+
+    # Expose port directly (no Traefik)
+    ports:
+      - "${FRONTEND_DEV_PORT:-3200}:3000"
+
+    # Remove Traefik labels in dev
+    labels: []
+
+    # Disable healthcheck in dev (deps stage doesn't have curl)
+    healthcheck:
+      test: ["CMD-SHELL", "exit 0"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+    # Run in development mode
+    command: yarn dev
+
+  # PostgreSQL database for development
+  postgres:
+    image: postgres:16-alpine
+    container_name: getmentor-postgres-dev
+    restart: always
+    environment:
+      - POSTGRES_USER=getmentor
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=getmentor
+      - POSTGRES_HOST_AUTH_METHOD=md5
+    ports:
+      - "${POSTGRES_DEV_PORT:-5434}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - getmentor-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U getmentor"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  migrate:
+    # Use locally built backend image (same as backend service)
+    image: getmentor-backend:dev
+    environment:
+      - APP_ENV=development
+      - LOG_LEVEL=debug
+      - LOG_DIR=/app/logs
+      - DATABASE_URL=postgresql://getmentor:password@postgres:5432/getmentor?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    # Build from local source instead of pulling from registry
+    build:
+      context: ../api
+      dockerfile: Dockerfile
+      target: runner  # Use production target (Go doesn't have hot-reload by default)
+    image: getmentor-backend:dev
+
+    # Expose port directly for debugging
+    ports:
+      - "${BACKEND_DEV_PORT:-8181}:8081"
+
+    # Override environment for development
+    environment:
+      - GIN_MODE=debug
+      - PORT=8081
+      - APP_ENV=development
+      - LOG_LEVEL=debug
+      - LOG_DIR=/app/logs
+      - DATABASE_URL=postgresql://getmentor:password@postgres:5432/getmentor?sslmode=disable
+
+    # Mount logs directory for easier access
+    volumes:
+      - ./logs/backend:/app/logs
+
+    # Depend on PostgreSQL
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Disable Alloy and cAdvisor in development - prevents polluting production Grafana Cloud data
+  alloy:
+    profiles:
+      - production-only
+
+  cadvisor:
+    profiles:
+      - production-only
+
+  # No scheduled backups from dev machines
+  backup:
+    profiles:
+      - production-only
+
+volumes:
+  pgdata:
+    name: getmentor-postgres-data-dev

@@ -1,0 +1,24 @@
+# Docker volumes
+/volumes/
+
+# Logs
+logs/
+
+# IDE
+.vscode/
+
+# Temporary files
+*.tmp
+*.temp
+tmp/
+temp/
+
+# Certificates
+*.crt
+
+# Backup files
+*.bak
+*.backup
+
+# Migration cache
+migration/.migration-cache/

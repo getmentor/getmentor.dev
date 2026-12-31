@@ -1,34 +1,60 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+[![CI](https://github.com/getmentor/getmentor.dev/actions/workflows/ci.yml/badge.svg)](https://github.com/getmentor/getmentor.dev/actions/workflows/ci.yml)
 
-## Getting Started
+# GetMentor
 
-First, run the development server:
+[getmentor.dev](https://getmentor.dev) is a free, open community where people in IT find mentors for 1-on-1 sessions. This repository holds the whole platform.
 
-```bash
-npm run dev
-# or
-yarn dev
+## Layout
+
+| Directory | What it is |
+| --- | --- |
+| [`web/`](web/README.md) | Next.js 16 site (TypeScript): catalog, request forms, mentor / mentee / admin areas, public MCP server |
+| [`api/`](api/README.md) | Go API: all data access, authentication, notifications |
+| [`infra/`](infra/README.md) | Docker Compose stack, deploy and rollback scripts, Grafana Alloy and dashboards, database backups |
+| `.github/` | CI and deploy workflows |
+
+## Architecture
+
+```
+Browser ──> Traefik ──> web (Next.js) ──> api (Go) ──> PostgreSQL
+                                             ├───────> Yandex Object Storage (profile images)
+                                             └───────> notification functions (email, Telegram; called by URL)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Production is one Yandex Cloud VM running Docker Compose. The API has no public route: only `web` calls it. Grafana Alloy ships metrics, logs and traces to Grafana Cloud.
 
-You can start editing the page by modifying `pages/index.js`. The page auto-updates as you edit the file.
+## Quick start
 
-[API routes](https://nextjs.org/docs/api-routes/introduction) can be accessed on [http://localhost:3000/api/hello](http://localhost:3000/api/hello). This endpoint can be edited in `pages/api/hello.js`.
+Full stack in Docker:
 
-The `pages/api` directory is mapped to `/api/*`. Files in this directory are treated as [API routes](https://nextjs.org/docs/api-routes/introduction) instead of React pages.
+```bash
+git clone https://github.com/getmentor/getmentor.dev.git
+cd getmentor.dev/infra
+cp .env.example .env    # fill in the values
+./dev.sh up-d           # web :3200, api :8181, PostgreSQL :5434
+./dev.sh down
+```
 
-## Learn More
+One part at a time (each needs its own `.env`, see its README):
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+cd web && yarn install && yarn dev   # http://localhost:3000
+cd api && make run                   # http://localhost:8081, needs PostgreSQL
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## CI and deployment
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js/) - your feedback and contributions are welcome!
+`.github/workflows/ci.yml` runs on pull requests and pushes to `main`. It checks only the directories a change touches.
 
-## Deploy on Vercel
+Deploy from `infra/` with `./deploy.sh`, or start the **Deploy to Yandex Cloud** workflow by hand in GitHub Actions. Roll back with `./rollback.sh <tag>`. See [infra/DEPLOYMENT.md](infra/DEPLOYMENT.md).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Documentation
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
+- [web/README.md](web/README.md), [MCP server](web/docs/mcp/README.md), [mentor moderation criteria](web/ABOUT.md) and [mentor FAQ](web/faq.md) (both in Russian)
+- [api/README.md](api/README.md), [database migrations](api/MIGRATIONS.md)
+- [infra/README.md](infra/README.md), [deployment](infra/DEPLOYMENT.md), [environment variables](infra/ENVIRONMENT_VARIABLES.md)
+- [AGENTS.md](AGENTS.md): conventions for contributors and coding agents
+
+## License
+
+[AGPL-3.0](LICENSE), for the whole repository.
