@@ -3,7 +3,6 @@ package handlers
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 
 	"github.com/getmentor/getmentor-api/internal/middleware"
@@ -32,12 +31,16 @@ func (h *AdminAuthHandler) RequestLogin(c *gin.Context) {
 
 	resp, err := h.service.RequestLogin(c.Request.Context(), req.Email)
 	if err != nil {
+		if errors.Is(err, services.ErrLoginRateLimited) {
+			respondError(c, http.StatusTooManyRequests, "Rate limit exceeded. Please try again later.", err)
+			return
+		}
 		if errors.Is(err, services.ErrModeratorNotFound) {
-			respondError(c, http.StatusNotFound, "Moderator not found", fmt.Errorf("email %q not found", req.Email))
+			respondError(c, http.StatusNotFound, "Moderator not found", err)
 			return
 		}
 		if errors.Is(err, services.ErrModeratorNotEligible) {
-			respondError(c, http.StatusForbidden, "Login not available for this account", fmt.Errorf("moderator with email %q is not eligible", req.Email))
+			respondError(c, http.StatusForbidden, "Login not available for this account", err)
 			return
 		}
 		respondError(c, http.StatusInternalServerError, "Error while sending auth link", err)

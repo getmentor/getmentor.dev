@@ -137,8 +137,7 @@ func (s *RegistrationService) RegisterMentor(ctx context.Context, req *models.Re
 
 	logger.Info("Mentor created in database",
 		zap.String("mentor_id", mentorID),
-		zap.Int("legacy_id", legacyID),
-		zap.String("email", req.Email))
+		zap.Int("legacy_id", legacyID))
 
 	// Set mentor tags if any were provided
 	if len(tagIDs) > 0 {

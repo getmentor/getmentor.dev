@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { getGoApiClient, HttpError } from '@/lib/go-api-client'
 import { logError } from '@/lib/logger'
+import { LOGIN_RATE_LIMITED_MESSAGE } from '@/lib/login-messages'
 import { withObservability } from '@/lib/with-observability'
 
 export const MENTEE_LOGIN_GENERIC_MESSAGE =
@@ -33,7 +34,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse): Promise<void>
       // Rate limits apply per email whether or not it is known, so this reveals nothing.
       res.status(429).json({
         success: false,
-        message: 'Слишком много запросов. Попробуйте через несколько минут.',
+        message: LOGIN_RATE_LIMITED_MESSAGE,
       })
       return
     }

@@ -102,6 +102,10 @@ export async function requestAdminLogin(
         message: 'Не удалось подключиться к серверу. Проверьте соединение.',
       }
     }
+    // The limit applies whether or not the email is known, so showing it reveals nothing
+    if (error instanceof ApiError && error.status === 429) {
+      return { success: false, message: error.message }
+    }
     return { success: true, message: genericSuccessMessage }
   }
 }

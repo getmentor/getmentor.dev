@@ -26,7 +26,6 @@ import (
 )
 
 var (
-	ErrMenteeRateLimited        = errors.New("too many login requests for this email")
 	ErrMenteeInvalidLoginToken  = errors.New("invalid or expired mentee login token")
 	ErrMenteeSessionInvalid     = errors.New("invalid mentee session")
 	ErrMenteeNotConfigured      = errors.New("mentee login not configured")
@@ -52,11 +51,6 @@ type MenteeStore interface {
 	RevokeSessions(ctx context.Context, menteeID string) error
 	ListRequests(ctx context.Context, menteeID string) ([]models.MenteeRequestRow, error)
 	CreateReview(ctx context.Context, menteeID, requestID, mentorReview, platformReview, improvements string) (string, error)
-}
-
-// KeyedRateLimiter limits by an arbitrary key (implemented by middleware.RateLimiter).
-type KeyedRateLimiter interface {
-	AllowKey(key string) bool
 }
 
 // CaptchaVerifier verifies a reCAPTCHA token (implemented by recaptcha.Verifier).
@@ -117,11 +111,10 @@ func (s *MenteeService) RequestLogin(ctx context.Context, email string) (*models
 		s.tracker.Track(ctx, analytics.EventMenteeAuthLoginRequested, distinctID, map[string]interface{}{"outcome": outcome})
 	}
 
-	// Per-email limit: the per-IP limiter sees only the Next.js server's address.
-	if s.emailLimiter != nil && !s.emailLimiter.AllowKey("mentee-login:"+hashToken(normalized)) {
+	if !allowLoginRequest(s.emailLimiter, "mentee", email) {
 		metrics.MenteeAuthLoginRequests.WithLabelValues("rate_limited").Inc()
 		track(analytics.SystemDistinctID("api"), "rate_limited")
-		return nil, ErrMenteeRateLimited
+		return nil, ErrLoginRateLimited
 	}
 
 	token, err := generateMenteeLoginToken()

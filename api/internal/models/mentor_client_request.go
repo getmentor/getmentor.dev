@@ -127,17 +127,17 @@ func ScanClientRequest(row pgx.Row) (*MentorClientRequest, error) {
 	var statusChangedAt *time.Time // Allow NULL from database
 	var review *string
 	var declineComment *string
-	var level *string         // Allow NULL from database
-	var declineReason *string // Allow NULL from database
+	// Allow NULL from database
+	var mentorID, email, name, telegram, details, level, declineReason *string
 
 	err := row.Scan(
 		&r.ID,
-		&r.MentorID,
-		&r.Email,
-		&r.Name,
-		&r.Telegram,
-		&r.Details,
-		&level, // Scan into nullable variable
+		&mentorID,
+		&email,
+		&name,
+		&telegram,
+		&details,
+		&level,
 		&r.Status,
 		&r.CreatedAt,
 		&r.ModifiedAt,
@@ -152,16 +152,13 @@ func ScanClientRequest(row pgx.Row) (*MentorClientRequest, error) {
 	}
 
 	// Set nullable fields
-	if level != nil {
-		r.Level = *level
-	} else {
-		r.Level = "" // Default to empty string for NULL values
-	}
-	if declineReason != nil {
-		r.DeclineReason = *declineReason
-	} else {
-		r.DeclineReason = "" // Default to empty string for NULL values
-	}
+	r.MentorID = stringOrEmpty(mentorID)
+	r.Email = stringOrEmpty(email)
+	r.Name = stringOrEmpty(name)
+	r.Telegram = stringOrEmpty(telegram)
+	r.Details = stringOrEmpty(details)
+	r.Level = stringOrEmpty(level)
+	r.DeclineReason = stringOrEmpty(declineReason)
 	r.StatusChangedAt = statusChangedAt
 	r.ScheduledAt = scheduledAt
 	r.DeclineComment = declineComment
@@ -172,6 +169,13 @@ func ScanClientRequest(row pgx.Row) (*MentorClientRequest, error) {
 	r.ReviewURL = &reviewURL
 
 	return &r, nil
+}
+
+func stringOrEmpty(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 // ScanClientRequests scans multiple PostgreSQL rows into a slice of MentorClientRequest structs

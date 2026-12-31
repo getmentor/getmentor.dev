@@ -1,6 +1,7 @@
 package models_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -27,6 +28,8 @@ func (m *mockClientRequestRow) Scan(dest ...interface{}) error {
 		switch d := dest[i].(type) {
 		case *string:
 			switch val := v.(type) {
+			case nil:
+				return fmt.Errorf("cannot scan NULL into *string (column %d)", i) // like pgx
 			case string:
 				*d = val
 			case models.RequestStatus:
@@ -293,5 +296,29 @@ func TestRequestStatusTransitions(t *testing.T) {
 					tt.from, tt.to, tt.shouldAllow, result)
 			}
 		})
+	}
+}
+
+// Every nullable column may be NULL in old rows; one of them must not break the whole list.
+func TestScanClientRequest_NullColumns(t *testing.T) {
+	now := time.Now()
+	row := &mockClientRequestRow{values: []interface{}{
+		"650e8400-e29b-41d4-a716-446655440000",
+		nil, nil, nil, nil, nil, nil, // mentor_id, email, name, telegram, description, level
+		models.StatusPending, now, now,
+		nil, nil, nil, nil, nil, // status_changed_at, scheduled_at, decline_reason, decline_comment, mentor_review
+	}}
+
+	request, err := models.ScanClientRequest(row)
+	if err != nil {
+		t.Fatalf("ScanClientRequest failed: %v", err)
+	}
+	for name, got := range map[string]string{
+		"MentorID": request.MentorID, "Email": request.Email, "Name": request.Name,
+		"Telegram": request.Telegram, "Details": request.Details, "Level": request.Level,
+	} {
+		if got != "" {
+			t.Errorf("%s = %q, want empty", name, got)
+		}
 	}
 }

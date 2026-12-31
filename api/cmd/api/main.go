@@ -351,20 +351,20 @@ func main() { //nolint:gocyclo
 	contactService := services.NewContactService(clientRequestRepo, mentorRepo, cfg, httpClient, analyticsTracker)
 	profileService := services.NewProfileService(mentorRepo, yandexClient, cfg, httpClient, analyticsTracker)
 	registrationService := services.NewRegistrationService(mentorRepo, yandexClient, cfg, httpClient, analyticsTracker)
-	mentorAuthService := services.NewMentorAuthService(mentorRepo, cfg, httpClient, analyticsTracker)
-	adminAuthService := services.NewAdminAuthService(moderatorRepo, cfg, httpClient, analyticsTracker)
+	// Login links per person: burst of 2, then 2 per 5 minutes for each email and realm.
+	// (Behind the Next.js proxy every request has the same client IP, so per-IP can't do this.)
+	loginEmailRateLimiter := middleware.NewRateLimiter(0.00667, 2)
+	mentorAuthService := services.NewMentorAuthService(mentorRepo, cfg, loginEmailRateLimiter, httpClient, analyticsTracker)
+	adminAuthService := services.NewAdminAuthService(moderatorRepo, cfg, loginEmailRateLimiter, httpClient, analyticsTracker)
 	mentorRequestsService := services.NewMentorRequestsService(clientRequestRepo, cfg, httpClient, analyticsTracker)
 	reviewService := services.NewReviewService(reviewRepo, cfg, httpClient, analyticsTracker)
 	mentorLifecycleService := services.NewMentorLifecycleService(mentorRepo, cfg, httpClient, analyticsTracker)
 	adminMentorsService := services.NewAdminMentorsService(mentorRepo, profileService, mentorLifecycleService, cfg, httpClient, analyticsTracker)
 	adminRequestsService := services.NewAdminRequestsService(clientRequestRepo, analyticsTracker)
-	// Per-email limit for mentee login links, same rate as the mentor/admin per-IP login limit.
-	// (Behind the Next.js proxy every request has the same client IP, so per-IP alone can't do this.)
-	menteeEmailRateLimiter := middleware.NewRateLimiter(0.00667, 2)
 	menteeService := services.NewMenteeService(
 		repository.NewMenteeRepository(pool),
 		cfg,
-		menteeEmailRateLimiter,
+		loginEmailRateLimiter,
 		recaptcha.NewVerifier(cfg.ReCAPTCHA.SecretKey, httpClient),
 		httpClient,
 		analyticsTracker,
@@ -422,10 +422,10 @@ func main() { //nolint:gocyclo
 	contactRateLimiter := middleware.NewRateLimiter(5, 10)           // 5 req/sec, burst of 10 (prevent spam)
 	profileRateLimiter := middleware.NewRateLimiter(10, 20)          // 10 req/sec, burst of 20
 	registrationRateLimiter := middleware.NewRateLimiter(0.00667, 3) // 2 req/5min (0.00667 req/sec), burst of 3
-	mentorAuthRateLimiter := middleware.NewRateLimiter(0.00667, 2)   // 2 req/5min (0.00667 req/sec), burst of 2 (login abuse prevention)
-	adminAuthRateLimiter := middleware.NewRateLimiter(0.00667, 2)    // 2 req/5min (0.00667 req/sec), burst of 2 (login abuse prevention)
-	// Mentee login: an overall ceiling per client IP (all traffic arrives from the Next.js
-	// server); the real per-person limit is the per-email limiter in MenteeService.
+	// Login: an overall ceiling per client IP (all traffic arrives from the Next.js server);
+	// the real per-person limit is the per-email limiter in the auth services.
+	mentorAuthRateLimiter := middleware.NewRateLimiter(2, 20)
+	adminAuthRateLimiter := middleware.NewRateLimiter(2, 20)
 	menteeAuthRateLimiter := middleware.NewRateLimiter(2, 20)
 
 	// API routes

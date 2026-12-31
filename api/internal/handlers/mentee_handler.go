@@ -47,7 +47,7 @@ func (h *MenteeHandler) RequestLogin(c *gin.Context) {
 
 	resp, err := h.service.RequestLogin(c.Request.Context(), req.Email)
 	if err != nil {
-		if errors.Is(err, services.ErrMenteeRateLimited) {
+		if errors.Is(err, services.ErrLoginRateLimited) {
 			respondError(c, http.StatusTooManyRequests, "Rate limit exceeded. Please try again later.", err)
 			return
 		}

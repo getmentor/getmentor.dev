@@ -32,6 +32,7 @@ type AdminAuthService struct {
 	moderatorRepo *repository.ModeratorRepository
 	config        *config.Config
 	tokenManager  *jwt.TokenManager
+	emailLimiter  KeyedRateLimiter
 	httpClient    httpclient.Client
 	tracker       analytics.Tracker
 }
@@ -39,6 +40,7 @@ type AdminAuthService struct {
 func NewAdminAuthService(
 	moderatorRepo *repository.ModeratorRepository,
 	cfg *config.Config,
+	emailLimiter KeyedRateLimiter,
 	httpClient httpclient.Client,
 	tracker analytics.Tracker,
 ) *AdminAuthService {
@@ -60,18 +62,26 @@ func NewAdminAuthService(
 		moderatorRepo: moderatorRepo,
 		config:        cfg,
 		tokenManager:  tokenManager,
+		emailLimiter:  emailLimiter,
 		httpClient:    httpClient,
 		tracker:       tracker,
 	}
 }
 
 func (s *AdminAuthService) RequestLogin(ctx context.Context, email string) (*models.AdminRequestLoginResponse, error) {
+	if !allowLoginRequest(s.emailLimiter, "admin", email) {
+		s.tracker.Track(ctx, analytics.EventAdminAuthLoginRequested, analytics.SystemDistinctID("api"), map[string]interface{}{
+			"outcome": "rate_limited",
+		})
+		return nil, ErrLoginRateLimited
+	}
+
 	moderator, err := s.moderatorRepo.GetByEmail(ctx, email)
 	if err != nil {
 		s.tracker.Track(ctx, analytics.EventAdminAuthLoginRequested, analytics.SystemDistinctID("api"), map[string]interface{}{
 			"outcome": "moderator_not_found",
 		})
-		logger.Warn("Admin login request for unknown email", zap.String("email", email), zap.Error(err))
+		logger.Warn("Admin login request for unknown email", zap.Error(err))
 		return nil, ErrModeratorNotFound
 	}
 	if !moderator.Role.IsValid() {

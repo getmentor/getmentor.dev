@@ -97,10 +97,7 @@ func (s *ProfileService) SaveProfileByMentorId(ctx context.Context, mentorID str
 		"details":      req.Description,
 		"about":        req.About,
 		"competencies": req.Competencies,
-	}
-
-	if req.CalendarURL != "" {
-		updates["calendar_url"] = req.CalendarURL
+		"calendar_url": req.CalendarURL, // empty removes the link
 	}
 
 	// Update in database

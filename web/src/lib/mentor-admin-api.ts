@@ -151,6 +151,10 @@ export async function requestLogin(email: string): Promise<AuthResponse> {
         message: 'Не удалось подключиться к серверу. Проверьте соединение.',
       }
     }
+    // The limit applies whether or not the email is known, so showing it reveals nothing
+    if (error instanceof ApiError && error.status === 429) {
+      return { success: false, message: error.message }
+    }
 
     // For all other errors (including 403, 404, etc.), return generic success
     // This prevents revealing whether an email exists in the system

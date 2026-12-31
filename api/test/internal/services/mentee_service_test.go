@@ -205,13 +205,13 @@ func TestMenteeRequestLogin_PerEmailRateLimit(t *testing.T) {
 	_, err = svc.RequestLogin(ctx, "KNOWN@example.com")
 	require.NoError(t, err)
 	_, err = svc.RequestLogin(ctx, "known@example.com")
-	assert.ErrorIs(t, err, services.ErrMenteeRateLimited)
+	assert.ErrorIs(t, err, services.ErrLoginRateLimited)
 
 	// Unknown emails are limited the same way, so the limit reveals nothing either.
 	_, _ = svc.RequestLogin(ctx, "nobody@example.com") //nolint:errcheck
 	_, _ = svc.RequestLogin(ctx, "nobody@example.com") //nolint:errcheck
 	_, err = svc.RequestLogin(ctx, "nobody@example.com")
-	assert.ErrorIs(t, err, services.ErrMenteeRateLimited)
+	assert.ErrorIs(t, err, services.ErrLoginRateLimited)
 
 	// Another email is unaffected.
 	store := newFakeStore()

@@ -33,6 +33,7 @@ type MentorAuthService struct {
 	mentorRepo   *repository.MentorRepository
 	config       *config.Config
 	tokenManager *jwt.TokenManager
+	emailLimiter KeyedRateLimiter
 	httpClient   httpclient.Client
 	tracker      analytics.Tracker
 }
@@ -41,6 +42,7 @@ type MentorAuthService struct {
 func NewMentorAuthService(
 	mentorRepo *repository.MentorRepository,
 	cfg *config.Config,
+	emailLimiter KeyedRateLimiter,
 	httpClient httpclient.Client,
 	tracker analytics.Tracker,
 ) *MentorAuthService {
@@ -62,6 +64,7 @@ func NewMentorAuthService(
 		mentorRepo:   mentorRepo,
 		config:       cfg,
 		tokenManager: tokenManager,
+		emailLimiter: emailLimiter,
 		httpClient:   httpClient,
 		tracker:      tracker,
 	}
@@ -71,15 +74,21 @@ func NewMentorAuthService(
 func (s *MentorAuthService) RequestLogin(ctx context.Context, email string) (*models.RequestLoginResponse, error) {
 	start := time.Now()
 
+	if !allowLoginRequest(s.emailLimiter, "mentor", email) {
+		s.tracker.Track(ctx, analytics.EventMentorAuthLoginRequested, analytics.SystemDistinctID("api"), map[string]interface{}{
+			"outcome": "rate_limited",
+		})
+		metrics.MentorAuthLoginRequests.WithLabelValues("rate_limited").Inc()
+		return nil, ErrLoginRateLimited
+	}
+
 	// Find mentor by email
 	mentor, err := s.mentorRepo.GetByEmail(ctx, email)
 	if err != nil {
 		s.tracker.Track(ctx, analytics.EventMentorAuthLoginRequested, analytics.SystemDistinctID("api"), map[string]interface{}{
 			"outcome": "mentor_not_found",
 		})
-		logger.Warn("Login request for unknown email",
-			zap.String("email", email),
-			zap.Error(err))
+		logger.Warn("Login request for unknown email", zap.Error(err))
 		metrics.MentorAuthLoginRequests.WithLabelValues("mentor_not_found").Inc()
 		return nil, ErrMentorNotFound
 	}
@@ -92,7 +101,6 @@ func (s *MentorAuthService) RequestLogin(ctx context.Context, email string) (*mo
 			"outcome":       "not_eligible",
 		})
 		logger.Warn("Login request for mentor with ineligible status",
-			zap.String("email", email),
 			zap.String("mentor_id", mentor.MentorID),
 			zap.String("status", mentor.Status))
 		metrics.MentorAuthLoginRequests.WithLabelValues("not_eligible").Inc()

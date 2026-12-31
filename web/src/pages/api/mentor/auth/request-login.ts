@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { getGoApiClient, HttpError } from '@/lib/go-api-client'
 import { logError } from '@/lib/logger'
+import { LOGIN_RATE_LIMITED_MESSAGE } from '@/lib/login-messages'
 import { withObservability } from '@/lib/with-observability'
 
 /**
@@ -33,10 +34,15 @@ async function handler(req: NextApiRequest, res: NextApiResponse): Promise<void>
     res.status(200).json(genericSuccessResponse)
   } catch (error) {
     if (error instanceof HttpError) {
+      if (error.statusCode === 429) {
+        // The limit applies per email whether or not it is known, so this reveals nothing.
+        res.status(429).json({ success: false, message: LOGIN_RATE_LIMITED_MESSAGE })
+        return
+      }
+
       // Log the actual error for debugging
       logError(new Error(`Request login failed: ${error.statusCode} ${error.body}`), {
         context: 'mentor-request-login',
-        email,
         statusCode: error.statusCode,
       })
 
