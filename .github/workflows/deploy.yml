@@ -1,0 +1,164 @@
+name: Deploy to Yandex Cloud
+
+# Manual only. Uses the same remote scripts as infra/deploy.sh, but does not
+# upload .env: the VM must already have one (see infra/DEPLOYMENT.md).
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: 'Service to deploy'
+        required: true
+        type: choice
+        options:
+          - both
+          - frontend
+          - backend
+        default: 'both'
+      image_tag:
+        description: 'Image tag (leave empty for commit SHA)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: cr.yandex
+  FRONTEND_IMAGE: getmentor-frontend
+  BACKEND_IMAGE: getmentor-backend
+  IMAGE_TAG: ${{ inputs.image_tag || github.sha }}
+
+jobs:
+  build-frontend:
+    name: Build & Push Frontend
+    runs-on: ubuntu-latest
+    if: inputs.service == 'frontend' || inputs.service == 'both'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Yandex Container Registry
+        env:
+          YANDEX_SA_KEY: ${{ secrets.YANDEX_SA_KEY }}
+        run: echo "$YANDEX_SA_KEY" | docker login --username json_key --password-stdin "$REGISTRY"
+
+      - name: Build and push frontend image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./web
+          push: true
+          platforms: linux/amd64
+          tags: ${{ env.REGISTRY }}/${{ secrets.YANDEX_REGISTRY_ID }}/${{ env.FRONTEND_IMAGE }}:${{ env.IMAGE_TAG }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+          build-args: |
+            NEXT_PUBLIC_GO_API_URL=http://backend:8081
+            NEXT_PUBLIC_AZURE_STORAGE_DOMAIN=${{ secrets.AZURE_STORAGE_DOMAIN }}
+            NEXT_PUBLIC_RECAPTCHA_V2_SITE_KEY=${{ secrets.RECAPTCHA_V2_SITE_KEY }}
+
+  build-backend:
+    name: Build & Push Backend
+    runs-on: ubuntu-latest
+    if: inputs.service == 'backend' || inputs.service == 'both'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Yandex Container Registry
+        env:
+          YANDEX_SA_KEY: ${{ secrets.YANDEX_SA_KEY }}
+        run: echo "$YANDEX_SA_KEY" | docker login --username json_key --password-stdin "$REGISTRY"
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./api
+          push: true
+          platforms: linux/amd64
+          tags: ${{ env.REGISTRY }}/${{ secrets.YANDEX_REGISTRY_ID }}/${{ env.BACKEND_IMAGE }}:${{ env.IMAGE_TAG }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+  deploy:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: [build-frontend, build-backend]
+    # One of the builds may be skipped, but none may have failed
+    if: ${{ !cancelled() && !failure() }}
+    environment:
+      name: production
+      url: https://${{ env.DOMAIN }}
+    env:
+      DOMAIN: ${{ secrets.DOMAIN }}
+      _VM_SSH_HOST: ${{ secrets.VM_SSH_HOST }}
+      _VM_SSH_USER: ${{ secrets.VM_SSH_USER }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Deploy via SSH
+        env:
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          YANDEX_SA_KEY: ${{ secrets.YANDEX_SA_KEY }}
+          FRONTEND_TAG: ${{ needs.build-frontend.result == 'success' && env.IMAGE_TAG || '-' }}
+          BACKEND_TAG: ${{ needs.build-backend.result == 'success' && env.IMAGE_TAG || '-' }}
+        run: |
+          source infra/scripts/common.sh
+
+          umask 077
+          _VM_SSH_KEY_FILE="$RUNNER_TEMP/vm_ssh_key"
+          printf '%s\n' "$VM_SSH_KEY" > "$_VM_SSH_KEY_FILE"
+          printf '%s' "$YANDEX_SA_KEY" > "$RUNNER_TEMP/sa_key.json"
+          trap 'rm -f "$_VM_SSH_KEY_FILE" "$RUNNER_TEMP/sa_key.json"' EXIT
+
+          encoded_sa_key=$(encode_file "$RUNNER_TEMP/sa_key.json")
+          echo "::add-mask::$encoded_sa_key"
+
+          upload_infra_files
+          vm_run set-image-tags.sh "$FRONTEND_TAG" "$BACKEND_TAG"
+          vm_run rollout.sh deploy "$encoded_sa_key"
+
+      - name: Verify deployment
+        run: |
+          echo "Waiting for services to stabilize..."
+          sleep 10
+
+          if [ -n "$DOMAIN" ]; then
+            HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "https://$DOMAIN/api/healthcheck" || echo "000")
+            if [ "$HTTP_STATUS" = "200" ]; then
+              echo "✅ Health check passed (HTTP $HTTP_STATUS)"
+            else
+              echo "⚠️  Health check returned HTTP $HTTP_STATUS"
+              echo "This might be expected if DNS/SSL is not yet configured"
+            fi
+          else
+            echo "⚠️  DOMAIN secret not set, skipping public health check"
+          fi
+
+      - name: Deployment summary
+        if: always()
+        env:
+          STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "## Deployment Summary"
+            echo ""
+            echo "**Status**: $STATUS"
+            echo "**Service**: ${{ inputs.service }}"
+            echo "**Image tag**: $IMAGE_TAG"
+            echo "**Commit**: $GITHUB_SHA"
+            echo "**Triggered by**: $GITHUB_ACTOR"
+            echo ""
+            if [ "$STATUS" = "success" ]; then
+              echo "Monitor the Grafana dashboards and error logs for anomalies."
+            else
+              echo "The rollout restores the previous version when it fails; check the log above."
+              echo "To roll back by hand, see infra/DEPLOYMENT.md."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

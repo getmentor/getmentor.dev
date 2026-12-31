@@ -1,52 +1,28 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# Common to web/, api/ and infra/. Project-specific rules live in each
+# directory's own .gitignore.
 
-# dependencies
-/node_modules
-/.pnp
-.pnp.js
-
-# testing
-/coverage
-
-# next.js
-/.next/
-/out/
-next-env.d.ts
-
-# production
-/build
-
-# typescript
-*.tsbuildinfo
-
-# misc
-.DS_Store
-*.pem
-
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# local env files
+# Secrets and local environment files
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.csr
+secrets/
 
-# vercel
-.vercel
+# Logs
+*.log
 
-# docker test files (may contain sensitive env vars)
-docker-compose.override.yml
+# OS files
+.DS_Store
+Thumbs.db
 
-# logger
-/app
-/logs
+# Editors
+.idea/
+*.swp
+*.swo
+*~
 
-# IDEA
-.idea
-
-# oh-my-claudecode
+# AI tools
 .omc

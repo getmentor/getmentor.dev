@@ -1,45 +1,40 @@
 # Repository Guidelines
 
-## Project Structure & Module Organization
-- `src/pages/` holds Next.js pages and `src/pages/api/` API routes.
-- `src/components/` contains UI, layout, forms, mentors features, and `src/components/hooks/` for custom hooks.
-- `src/lib/` houses shared utilities (API client, logging, metrics); `src/server/` wraps server-side data access to the Go API.
-- `src/types/` defines domain and API types; `src/config/` stores app config (filters, SEO).
-- Tests live in `src/__tests__/` plus colocated `__tests__` under `src/components/hooks/` and `src/lib/`.
-- Static assets are in `public/`; global styles in `src/styles/` with Tailwind configured in `tailwind.config.js`.
+GetMentor monorepo: a mentor marketplace. Read the guide of the part you are changing:
 
-## Build, Test, and Development Commands
+- `web/`: Next.js 16 / TypeScript site. See [web/AGENTS.md](web/AGENTS.md).
+- `api/`: Go API, the only part that touches PostgreSQL and object storage. See [api/AGENTS.md](api/AGENTS.md).
+- `infra/`: Docker Compose, deploy/rollback scripts, observability, backups. See [infra/README.md](infra/README.md).
+- `.github/`: workflows for all three parts.
+
+`AGENTS.md` is the canonical file at each level; `CLAUDE.md` and `GEMINI.md` only import it.
+
+## Where to run commands
+
+There is no root package or build. Run everything from the part's directory:
+
 ```bash
-yarn dev                    # Run local dev server on http://localhost:3000
-yarn build                  # Production build
-yarn start                  # Start production server (512MB memory cap)
-yarn lint                   # ESLint (src/ only)
-yarn test                   # Jest test suite
-yarn test --watch           # Jest watch mode
-yarn test --coverage        # Coverage report
-npx tsc --noEmit            # TypeScript type check
-./docker-build-test.sh      # Docker image build using .env
+cd web && yarn lint && npx tsc --noEmit && yarn test && yarn build
+cd api && make ci
+cd infra && ./dev.sh up-d      # full local stack: web :3200, api :8181, PostgreSQL :5434
 ```
 
-## Coding Style & Naming Conventions
-- TypeScript strict mode is enabled; prefer explicit types and avoid `any`.
-- Use `.ts` for non-UI modules and `.tsx` for React components/pages.
-- Import from `@/…` path aliases instead of relative `../../`.
-- Prefer type-only imports (`import type { ... }`) for types.
-- Formatting is enforced via Prettier and ESLint; lint-staged runs `prettier --write` and `eslint --fix` on `*.ts,*.tsx`.
-- Components use PascalCase filenames (e.g., `NavHeader.tsx`); hooks use `useX` naming.
+Run the checks of every part you changed before you commit. A change to an API contract usually needs matching edits in `web/src/lib/go-api-client.ts` and `web/src/types/`; make them in the same pull request.
 
-## Testing Guidelines
-- Jest + `@testing-library/react` with `jsdom` for UI tests.
-- Use `node-mocks-http` for API route handlers.
-- Name tests `*.test.ts` / `*.test.tsx` and place them in the existing `__tests__` structure.
+## Ways of working
 
-## Commit & Pull Request Guidelines
-- Commit messages are short and imperative (e.g., “Add SSR observability…”, “rename …”, “removed …”); no conventional prefixes.
-- Use feature branches; do not merge to `main` without explicit permission.
-- Before opening a PR, run `yarn lint`, `npx tsc --noEmit`, `yarn test`, and `yarn build`.
-- PR descriptions should include a brief summary and the tests run.
+- Create a separate branch for every feature. You may commit and push to it, but never merge to `main` without explicit permission.
+- Keep commit messages short and imperative.
+- Pull requests need a short description and the tests you ran.
+- DO NOT CREATE .md files with summaries of your job runs.
 
-## Configuration & Architecture Notes
-- Required environment variables live in `.env.example` (Go API URL/token, Azure domain, reCAPTCHA, metrics, log level).
-- All data operations are delegated to the Go API backend; Next.js acts as a thin client.
+## Security and privacy
+
+- Never commit secrets. `.env*` files stay local; only `*.example` files are tracked. This repository is public.
+- Never log emails, names or tokens.
+- Request ids are capabilities: keep them out of URLs, logs, analytics and DOM attributes.
+- Session replay records the DOM. Before you change UI that shows user text or emails, or any login flow, read "Privacy in the UI" in [web/AGENTS.md](web/AGENTS.md).
+
+## Names to leave alone
+
+The Go module path is `github.com/getmentor/getmentor-api` although the code lives in `api/`. This is deliberate.

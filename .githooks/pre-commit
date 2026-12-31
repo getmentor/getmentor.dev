@@ -1,0 +1,9 @@
+#!/bin/sh
+# Enabled by `yarn install` in web/ (the "prepare" script sets core.hooksPath).
+# Set SKIP_GIT_HOOKS=1 to skip.
+[ "$SKIP_GIT_HOOKS" = "1" ] && exit 0
+
+# Nothing to check unless files under web/ are staged
+git diff --cached --quiet -- web/ && exit 0
+
+cd web && npx lint-staged

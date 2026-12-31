@@ -1,0 +1,5 @@
+# Keep local credentials and dumps out of the image
+.env.backup
+*.dump
+*.age
+*.sha256
